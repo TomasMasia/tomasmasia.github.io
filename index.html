@@ -16,7 +16,7 @@
 html{scroll-padding-top:72px;scroll-behavior:smooth}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Barlow,system-ui,sans-serif;overflow-x:clip}
-img{max-width:100%;display:block}
+img{max-width:100%;height:auto;display:block}
 a{color:inherit}
 h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0 0 .4em}
 h1{font-size:clamp(40px,6vw,64px);font-weight:800}
@@ -81,12 +81,23 @@ figcaption{color:var(--soft);font-size:15px;margin-top:10px}
 .steps li.x{background:var(--pitch);color:#fff}
 .steps li.x b{background:var(--acc);color:#1a1400}
 
-.gal{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px}
-.gal figure{flex:0 0 min(86%,620px);scroll-snap-align:start}
-.gal img{border-radius:10px}
-.galnav{display:flex;gap:10px;margin:8px 0 14px}
-.galnav button{min-width:44px;min-height:44px;border-radius:8px;border:1px solid var(--rule);background:var(--card);color:var(--ink);font-size:20px;cursor:pointer}
-
+.wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:clamp(20px,3vw,36px);margin-top:28px}
+.win{margin:0}
+.win button{all:unset;display:block;width:100%;cursor:zoom-in;border-radius:12px;overflow:hidden;background:#1b2420;box-shadow:0 18px 40px rgba(0,0,0,.28);transition:transform .2s}
+.win button:hover{transform:translateY(-4px)}
+.win button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.bar{display:flex;gap:6px;align-items:center;padding:10px 12px;background:#26302b}
+.bar i{width:11px;height:11px;border-radius:50%;background:#ff5f57}.bar i:nth-child(2){background:#febc2e}.bar i:nth-child(3){background:#28c840}
+.bar span{margin-left:10px;flex:1;background:#18201c;color:#9fb0a6;font-size:13px;border-radius:6px;padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win img{width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top left}
+.win figcaption{color:var(--ink);font-size:16px;margin-top:14px}
+.win figcaption b{display:block;font-family:"Barlow Condensed";font-size:22px}
+.win figcaption span{color:var(--soft)}
+dialog{border:0;padding:0;background:transparent;max-width:min(1400px,94vw)}
+dialog::backdrop{background:rgba(5,10,7,.85)}
+dialog img{border-radius:10px;max-height:86vh;width:auto}
+dialog button{position:fixed;top:16px;right:16px;min-width:44px;min-height:44px;border-radius:50%;border:0;background:#fff;color:#111;font-size:22px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.win button{transition:none}.win button:hover{transform:none}}
 .state{background:var(--acc);color:#1a1400}
 .state p{max-width:80ch}
 .dark{background:var(--pitch2);color:#fff}
@@ -232,13 +243,13 @@ footer{padding:24px max(5vw,16px);color:var(--soft);font-size:15px}
 <section class="band" style="background:var(--card)">
   <div class="in">
     <h2>El panel por dentro</h2>
-    <div class="galnav"><button id="prev" aria-label="Anterior">‹</button><button id="next" aria-label="Siguiente">›</button></div>
-    <div class="gal" id="gal">
-      <figure><img src="img/mover.jpg" alt="Ventana para mover una reserva a otra cancha" width="1200" height="900"><figcaption>Mover una reserva a otra cancha sin cancelarla.</figcaption></figure>
-      <figure><img src="img/precios.jpg" alt="Configuración de precios por día y franja" width="1200" height="900"><figcaption>Precios distintos según el día y la franja horaria.</figcaption></figure>
-      <figure><img src="img/usuarios.jpg" alt="Lista de usuarios con rol dueño y encargado" width="1400" height="875"><figcaption>Usuarios dueño y encargado, cada uno con sus permisos.</figcaption></figure>
-      <figure><img src="img/auditoria.jpg" alt="Registro de auditoría con las últimas acciones" width="1400" height="875"><figcaption>Auditoría: qué se modificó, quién lo hizo y cuándo.</figcaption></figure>
+    <div class="wins">
+      <figure class="win"><button type="button" data-src="img/mover.jpg" aria-label="Ampliar: Mover una reserva"><div class="bar"><i></i><i></i><i></i><span>Panel del dueño</span></div><img src="img/mover.jpg" alt="Ventana para mover una reserva a otra cancha" width="1200" height="900"></button><figcaption><b>Mover una reserva</b><span>Pasa el turno a otra cancha sin cancelarlo: el cliente conserva su seña y su precio.</span></figcaption></figure>
+      <figure class="win"><button type="button" data-src="img/precios.jpg" aria-label="Ampliar: Precios por día"><div class="bar"><i></i><i></i><i></i><span>Panel del dueño</span></div><img src="img/precios.jpg" alt="Configuración de precios por día y franja" width="1200" height="900"></button><figcaption><b>Precios por día</b><span>Cada cancha puede cobrar distinto según el día y la franja horaria.</span></figcaption></figure>
+      <figure class="win"><button type="button" data-src="img/usuarios.jpg" aria-label="Ampliar: Dueño y encargados"><div class="bar"><i></i><i></i><i></i><span>Panel del dueño</span></div><img src="img/usuarios.jpg" alt="Lista de usuarios con rol dueño y encargado" width="1400" height="875"></button><figcaption><b>Dueño y encargados</b><span>Cada usuario entra con su cuenta y ve solo lo que su rol le permite.</span></figcaption></figure>
+      <figure class="win"><button type="button" data-src="img/auditoria.jpg" aria-label="Ampliar: Auditoría"><div class="bar"><i></i><i></i><i></i><span>Panel del dueño</span></div><img src="img/auditoria.jpg" alt="Registro de auditoría con las últimas acciones" width="1400" height="875"></button><figcaption><b>Auditoría</b><span>Queda registrado qué se modificó, quién lo hizo y cuándo.</span></figcaption></figure>
     </div>
+    <dialog id="zoom"><button type="button" id="cerrar" aria-label="Cerrar">×</button><img id="zimg" alt=""></dialog>
     <p style="color:var(--soft);font-size:15px">Las capturas son de un entorno de prueba, con datos inventados.</p>
   </div>
 </section>
@@ -265,12 +276,10 @@ footer{padding:24px max(5vw,16px);color:var(--soft);font-size:15px}
 {
   const m=document.getElementById('mail');
   m.addEventListener('click',e=>{const a=['masiatomas2','gmail.com'].join('@');if(m.dataset.on){return}e.preventDefault();m.dataset.on=1;m.textContent=a;m.href='mailto:'+a});
-  const g=document.getElementById('gal');
-  const step=d=>{const f=g.querySelector('figure');g.scrollBy({left:d*(f.offsetWidth+16),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
-  document.getElementById('prev').addEventListener('click',()=>step(-1));
-  document.getElementById('next').addEventListener('click',()=>step(1));
-  g.tabIndex=0;
-  g.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
+  const z=document.getElementById('zoom'),zi=document.getElementById('zimg');
+  document.querySelectorAll('.win button').forEach(b=>b.addEventListener('click',()=>{zi.src=b.dataset.src;zi.alt=b.querySelector('img').alt;z.showModal()}));
+  document.getElementById('cerrar').addEventListener('click',()=>z.close());
+  z.addEventListener('click',e=>{if(e.target===z)z.close()});
 }
 </script>
 </body>
