@@ -42,6 +42,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset
 .tag{display:inline-block;background:var(--acc);color:#1a1400;font-weight:600;padding:4px 12px;border-radius:99px;margin-bottom:18px;font-size:15px}
 .btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
 .btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:8px;font-weight:600;text-decoration:none;background:#fff;color:#0f1a14}
+.btn.code{background:var(--pitch);color:#fff}
 .btn.o{background:transparent;color:#fff;border:2px solid #fff}
 
 /* teléfono con el chat */
@@ -237,6 +238,7 @@ footer{padding:24px max(5vw,16px);color:var(--soft);font-size:15px}
       <li class="x"><b>✓</b>Reserva confirmada</li>
     </ol>
     <p style="margin-top:12px;color:var(--soft)">Los chequeos que no necesitan red van primero. Un formato inválido o una falla de la API no le gastan un intento al cliente.</p>
+    <p style="margin-top:20px"><a class="btn code" href="https://github.com/TomasMasia/verificacion-pagos">Ver el código de la verificación en GitHub</a></p>
   </div>
 </section>
 
@@ -258,6 +260,7 @@ footer{padding:24px max(5vw,16px);color:var(--soft);font-size:15px}
   <div class="in">
     <h2>Estado y equipo</h2>
     <p>El bot corre en una VM de Azure con un número de prueba de WhatsApp y el panel ya se instala como app de escritorio. Cada parte tiene alrededor de 10.700 líneas de Python y el bot tiene tests automáticos de los flujos de reserva, pagos, precios y turnos fijos.</p>
+    <p>El código completo es privado. Una muestra, con la verificación de pagos y sus tests, está publicada en GitHub, y puedo mostrar el resto en una entrevista.</p>
     <p>Lo desarrollé junto con un compañero.</p>
   </div>
 </section>
