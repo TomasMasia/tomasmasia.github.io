@@ -54,6 +54,7 @@ ol.try li::before{content:counter(p);display:grid;place-items:center;width:30px;
   background-color:var(--wa-bg);
   background-image:radial-gradient(rgba(0,0,0,.035) 1px,transparent 1px);background-size:18px 18px}
 .day{align-self:center;background:#fff;color:var(--wa-meta);font-size:12.5px;padding:4px 10px;border-radius:8px;margin:4px 0 8px;box-shadow:0 1px .5px rgba(0,0,0,.13)}
+.pill a{color:inherit;font-weight:600}
 .pill{align-self:center;max-width:88%;text-align:center;background:#fff3c4;color:#54460b;font-size:12.5px;padding:6px 10px;border-radius:8px;margin:6px 0;box-shadow:0 1px .5px rgba(0,0,0,.13)}
 .msg{max-width:84%;padding:6px 8px 4px 9px;border-radius:8px;box-shadow:0 1px .5px rgba(0,0,0,.13);white-space:pre-wrap;overflow-wrap:anywhere;position:relative}
 .msg.in{align-self:flex-start;background:var(--wa-in);border-top-left-radius:0}
@@ -148,21 +149,23 @@ dialog#zoom button{position:absolute;top:8px;right:8px;width:40px;height:40px;bo
     <span class="tag">Simulador · datos inventados</span>
     <h1>Probá el bot de reservas</h1>
     <p class="lead">Así reserva un cliente una cancha por WhatsApp. El simulador contesta con los mismos mensajes, los mismos pasos y las mismas reglas que el bot real.</p>
-    <p>Todo pasa en tu navegador: no se manda nada a WhatsApp, no se cobra nada y el complejo, el alias y los horarios son inventados.</p>
+    <p>No se manda nada a WhatsApp, no se cobra nada y el complejo, el alias y los horarios son inventados.</p>
+    <p>El simulador está conectado con la demo del panel: lo que reserves, pagues o pidas reembolsar acá le aparece al dueño allá, con su notificación, como en el real.</p>
 
     <h2>Qué probar</h2>
     <ol class="try">
       <li><span>Escribí <b>Hola</b>, como haría un cliente.</span></li>
       <li><span>Tocá <b>Reservar cancha</b> y elegí el día y el horario en el formulario de WhatsApp Flows.</span></li>
       <li><span>Cuando el bot te pase los datos para pagar, tocá <b>Enviar comprobante de ejemplo</b>.</span></li>
-      <li><span>Con una reserva hecha, tocá <b>Pedir reembolso</b>.</span></li>
+      <li><span>Abrí la <b>demo del panel</b> y mirá la reserva en el calendario y la notificación en la campanita.</span></li>
+      <li><span>Con una reserva hecha, tocá <b>Pedir reembolso</b>: el pedido también le llega al panel.</span></li>
     </ol>
 
     <h2>Qué cambia respecto del real</h2>
     <p class="note">En el bot real, cada comprobante pasa por varios chequeos antes de aceptarse, y si falla uno se rechaza. Acá ese paso se simula con un comprobante de ejemplo que siempre se aprueba.</p>
 
-    <div class="btns"><a class="btn" href="https://panel-demo-2cyy.onrender.com/ingresar/" target="_blank" rel="noopener">Ver la reserva en la demo del panel</a><a class="btn o" href="../#proyecto">Volver al caso de estudio</a></div>
-    <p style="color:var(--soft);font-size:15px;margin-top:10px">La demo del panel tiene sus propios datos inventados: las reservas de este simulador no aparecen ahí.</p>
+    <div class="btns"><a class="btn" id="verpanel" href="https://panel-demo-2cyy.onrender.com/ingresar/" target="_blank" rel="noopener">Ver la reserva en la demo del panel</a><a class="btn o" href="../#proyecto">Volver al caso de estudio</a></div>
+    <p id="nota-panel" style="color:var(--soft);font-size:15px;margin-top:10px">Si la demo del panel estaba dormida, puede tardar cerca de un minuto en contestar la primera vez. Se reinicia sola cada tanto, así que las reservas de prueba no quedan guardadas para siempre.</p>
   </section>
 
   <div class="phone" aria-label="Simulación de un chat de WhatsApp con el bot de reservas">
@@ -213,7 +216,7 @@ dialog#zoom button{position:absolute;top:8px;right:8px;width:40px;height:40px;bo
    ===================================================================== */
 const NEGOCIO = {nombre: "Complejo Demo", direccion: "Av. Ejemplo 1234"};
 const COBRO = {alias: "complejo.demo.simulador", titular: "Complejo Demo", telefono_dueno: "11 5555-0000"};
-const MINUTOS_PAGO = 30;
+let MINUTOS_PAGO = 30;
 const TIPOS = [
   {tipo: "Fútbol 5", canchas: ["Cancha 1", "Cancha 2"], senia: 10000, precio: h => (h >= 19 ? 45000 : 40000)},
   {tipo: "Fútbol 7", canchas: ["Cancha 3"], senia: 15000, precio: () => 60000},
@@ -279,12 +282,91 @@ function horariosLibres(fecha, tipo) {
 }
 
 function rangoPrecio(t) {
+  if (t.rango) return t.rango;
   const ps = [];
   for (let h = HORA_APERTURA; h < HORA_CIERRE; h++) ps.push(t.precio(h));
   return [Math.min(...ps), Math.max(...ps)];
 }
 function textoPrecioHora(t) { const [a, b] = rangoPrecio(t); return a !== b ? `desde ${precioPlano(a)}` : precioPlano(a); }
 function descripcionTipo(t) { return `Precio total: ${textoPrecioHora(t)} la hora. Seña: ${precioPlano(t.senia)} por hora.`; }
+
+/* =====================================================================
+   Conexión con la demo del panel
+   Lo que se reserva, se paga o se pide reembolsar acá entra a la base de la
+   demo del panel (por su API de demo), así el dueño lo ve allá. Si el panel
+   no contesta, el simulador sigue solo, con sus datos de arriba.
+   ===================================================================== */
+const PANEL = "https://panel-demo-2cyy.onrender.com";
+const conexion = {estado: "probando", telefono: null};
+let listo;
+
+/* Un teléfono inventado por visitante (549 11 6000-xxxx), para que cada uno
+   vea solo sus reservas. Se guarda en el navegador para poder volver. */
+function telefonoVisitante() {
+  let t = null;
+  try { t = localStorage.getItem("simuladorTelefono"); } catch (e) {}
+  if (!/^54911600\d{5}$/.test(t || "")) {
+    const n = new Uint32Array(1); crypto.getRandomValues(n);
+    t = "54911600" + String(n[0] % 100000).padStart(5, "0");
+    try { localStorage.setItem("simuladorTelefono", t); } catch (e) {}
+  }
+  return t;
+}
+
+async function api(ruta, datos, espera = 25000) {
+  const opciones = {signal: AbortSignal.timeout(espera)};
+  if (datos) Object.assign(opciones, {method: "POST", headers: {"Content-Type": "application/json"},
+                                      body: JSON.stringify({telefono: conexion.telefono, ...datos})});
+  const r = await fetch(`${PANEL}/demo-api/${ruta}`, opciones);
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || "error");
+  return j;
+}
+const conPanel = () => conexion.estado === "si";
+
+function aplicarDatosDelPanel(j) {
+  NEGOCIO.nombre = j.nombre || NEGOCIO.nombre;
+  NEGOCIO.direccion = j.direccion || NEGOCIO.direccion;
+  COBRO.alias = j.alias || COBRO.alias;
+  COBRO.titular = j.titular || COBRO.titular;
+  MINUTOS_PAGO = j.minutos_pago || MINUTOS_PAGO;
+  if (Array.isArray(j.tipos) && j.tipos.length) {
+    TIPOS.length = 0;
+    for (const t of j.tipos) {
+      const senia = Math.max(...t.senias);
+      TIPOS.push({tipo: t.tipo, canchas: [], senia, rango: [t.precio_min, t.precio_max], precio: () => t.precio_min});
+    }
+  }
+  document.querySelector(".who b").textContent = NEGOCIO.nombre;
+}
+
+async function conectarPanel() {
+  conexion.telefono = telefonoVisitante();
+  // La primera vez Render puede tardar en despertar el servicio.
+  for (let intento = 0; intento < 3; intento++) {
+    try {
+      aplicarDatosDelPanel(await api("inicio/", null, 70000));
+      conexion.estado = "si";
+      return;
+    } catch (e) {
+      if (intento < 2) await new Promise(res => setTimeout(res, 3000));
+    }
+  }
+  conexion.estado = "no";
+}
+
+function avisoConexion() {
+  if (conPanel()) {
+    pillConEnlace("Conectado con la demo del panel: lo que hagas acá le aparece al dueño allá. ", "Abrir el panel", `${PANEL}/ingresar/`);
+  } else {
+    pill("No se pudo conectar con la demo del panel. El simulador funciona igual, pero las reservas quedan solo acá.");
+  }
+}
+
+function enlaceReserva(r) {
+  const destino = `/calendario/?fecha=${r.fecha}&cancha=${r.idCancha}&resaltar=${r.ids[0]}`;
+  return `${PANEL}/ingresar/?next=${encodeURIComponent(destino)}`;
+}
 
 /* =====================================================================
    Estado de la conversación
@@ -327,6 +409,11 @@ function bajar() { chat.scrollTop = chat.scrollHeight; }
 
 function diaSeparador() { const e = document.createElement("div"); e.className = "day"; e.textContent = "Hoy"; chat.append(e); }
 function pill(texto) { const e = document.createElement("div"); e.className = "pill"; e.textContent = texto; chat.append(e); bajar(); }
+function pillConEnlace(texto, etiqueta, href) {
+  const e = document.createElement("div"); e.className = "pill"; e.textContent = texto;
+  const a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener"; a.textContent = etiqueta;
+  e.append(a); chat.append(e); bajar();
+}
 
 function burbuja(lado, html, extraClase = "") {
   const e = document.createElement("div");
@@ -365,20 +452,28 @@ function pedirReembolso() {
 }
 
 let ocupado = false;
-function responder(respuesta, demora = 700) {
+const FALLO_PANEL = {pill: "No se pudo hablar con la demo del panel. Probá de nuevo en un rato."};
+/* La respuesta puede ser una promesa (cuando hay que consultar al panel):
+   mientras tanto se ve "escribiendo…", como en WhatsApp. */
+async function responder(respuesta, demora = 700) {
   if (respuesta == null) return;
   ocupado = true;
   estado.textContent = "escribiendo…";
   const t = document.createElement("div"); t.className = "typing"; t.innerHTML = "<i></i><i></i><i></i>";
   chat.append(t); bajar();
-  const lista = Array.isArray(respuesta) ? respuesta : [respuesta];
-  setTimeout(() => {
-    t.remove();
-    estado.textContent = "Cuenta de empresa";
-    lista.forEach(r => (r && r.pill) ? pill(r.pill) : mensajeBot(r));
-    ocupado = false;
-    actualizarChips();
-  }, demora + Math.min(900, JSON.stringify(lista).length * 2));
+  const inicio = Date.now();
+  const lenta = setTimeout(() => { if (conexion.estado === "probando") pill("Despertando la demo del panel… la primera vez puede tardar cerca de un minuto."); }, 2500);
+  let valor;
+  try { valor = await respuesta; } catch (e) { valor = FALLO_PANEL; }
+  clearTimeout(lenta);
+  const lista = valor == null ? [] : Array.isArray(valor) ? valor : [valor];
+  const espera = demora + Math.min(900, JSON.stringify(lista).length * 2) - (Date.now() - inicio);
+  if (espera > 0) await new Promise(res => setTimeout(res, espera));
+  t.remove();
+  estado.textContent = "Cuenta de empresa";
+  lista.forEach(r => (r && r.pill) ? pill(r.pill) : (r && r.aviso) ? avisoConexion() : (r && r.enlace) ? pillConEnlace(r.enlace.texto, r.enlace.etiqueta, r.enlace.href) : mensajeBot(r));
+  ocupado = false;
+  actualizarChips();
 }
 
 function actualizarChips() {
@@ -469,7 +564,8 @@ function procesarInicio() {
   sesion.estado = "ESPERANDO_OPCION_MENU";
   if (sesion.saludado) return menu();
   sesion.saludado = true;
-  return menu(textoBienvenida() + "\n\n");
+  const saludo = menu(textoBienvenida() + "\n\n");
+  return conexion.avisada ? saludo : (conexion.avisada = true, [{aviso: true}, saludo]);
 }
 
 function volverAlMenu() { sesion.estado = "ESPERANDO_OPCION_MENU"; return menu(); }
@@ -554,9 +650,11 @@ function procesarNombre(m) {
   return crearReservaPendiente();
 }
 
-/* Crea la reserva con lo que hay en la sesión. Devuelve [resultado, texto]. */
+/* Crea la reserva con lo que hay en la sesión. Devuelve [resultado, texto]
+   (o una promesa de eso, si está conectado con el panel). */
 function crearReserva() {
   if (reservas.some(r => r.activa && !r.confirmada)) return ["YA_TIENE_PENDIENTE", null];
+  if (conPanel()) return crearReservaEnPanel();
   const {fecha, tipo, horasElegidas: horas} = sesion;
   // La primera cancha del tipo libre en todas las horas elegidas.
   const t = TIPOS.find(x => x.tipo === tipo);
@@ -569,12 +667,32 @@ function crearReserva() {
   sesion.pendiente = r;
   sesion.estado = "ESPERANDO_PAGO";
 
-  const total = horas.reduce((s, h) => s + t.precio(h), 0);
-  const textoSenia = horas.length === 1 ? precioPlano(t.senia) : `${precioPlano(t.senia * horas.length)} (${precioPlano(t.senia)} x ${horas.length} horas)`;
-  return ["RESERVA_CREADA",
-    `📅 ${textoDia(deIso(fecha))}, ⏰ ${textoRango(horas)}\n` +
+  return ["RESERVA_CREADA", textoReservaCreada(r, horas.reduce((s, h) => s + t.precio(h), 0))];
+}
+
+function textoReservaCreada(r, total) {
+  const n = r.horas.length;
+  const textoSenia = n === 1 ? precioPlano(r.senia) : `${precioPlano(r.senia * n)} (${precioPlano(r.senia)} x ${n} horas)`;
+  return `📅 ${textoDia(deIso(r.fecha))}, ⏰ ${textoRango(r.horas)}\n` +
     `👤 ${nombreCliente}, 💰 Total a pagar: ${precioPlano(total)}\n` +
-    `💵 Seña actual a pagar: ${textoSenia}\n\n` + mensajeReservaCreada()];
+    `💵 Seña actual a pagar: ${textoSenia}\n\n` + mensajeReservaCreada();
+}
+
+/* Lo mismo, pero en la base del panel, con los procedures del bot. */
+async function crearReservaEnPanel() {
+  const {fecha, tipo, horasElegidas: horas} = sesion;
+  const j = await api("reservar/", {nombre: nombreCliente, tipo, fecha, horas: horas.map(textoHora)});
+  if (j.resultado === "ERROR_YA_TIENE_RESERVA_PENDIENTE") return ["YA_TIENE_PENDIENTE", null];
+  if (j.resultado !== "RESERVA_CREADA_PENDIENTE") return ["HORARIO_OCUPADO", null];
+  const r = {id: reservas.length + 1, ids: j.ids, idCancha: j.id_cancha, fecha, horas: [...horas], tipo, cancha: j.cancha,
+             origen: "Whatsapp", activa: true, confirmada: false, reembolsoPedido: false, senia: j.senia};
+  reservas.push(r);
+  sesion.pendiente = r;
+  sesion.estado = "ESPERANDO_PAGO";
+  const precios = sesion.flow.precios || {};
+  const total = j.precios.every(p => p != null) ? j.precios.reduce((s, p) => s + p, 0)
+    : horas.reduce((s, h) => s + (precios[h] || 0), 0);
+  return ["RESERVA_CREADA", textoReservaCreada(r, total)];
 }
 
 function crearReservaPendiente() {
@@ -608,6 +726,7 @@ function mensajeReservaCreada() {
 function procesarPago(m) {
   if (m === "2") {
     sesion.pendiente.activa = false;
+    if (conPanel() && sesion.pendiente.ids) api("cancelar/", {ids: sesion.pendiente.ids}).catch(() => {});
     const varias = sesion.pendiente.horas.length > 1;
     sesion.pendiente = null;
     sesion.estado = "ESPERANDO_OPCION_MENU";
@@ -629,18 +748,37 @@ function enviarComprobante() {
   const e = burbuja("out", `<img src="${img}" alt="Comprobante de transferencia de ejemplo, sin datos reales" width="210">`, "img");
   e.querySelector("img").addEventListener("click", () => ampliar(img));
   chips.innerHTML = "";
-  r.confirmada = true;
-  sesion.pendiente = null;
-  sesion.estado = "RESERVA_FINALIZADA";
-  responder([`${TEXTO_PAGO_CONFIRMADO}\n\n🏟 Cancha: *${r.cancha}*`,
-             {pill: "Listo. Si escribís cualquier cosa vuelve el menú, y con «Pedir reembolso» podés pedir la devolución de esta reserva."}], 2200);
+  const confirmar = () => {
+    r.confirmada = true;
+    sesion.pendiente = null;
+    sesion.estado = "RESERVA_FINALIZADA";
+    const final = [`${TEXTO_PAGO_CONFIRMADO}\n\n🏟 Cancha: *${r.cancha}*`];
+    if (r.ids) final.push({enlace: {texto: "Listo: la reserva y su notificación ya están en la demo del panel. ", etiqueta: "Verla en el panel", href: enlaceReserva(r)}});
+    final.push({pill: "Si escribís cualquier cosa vuelve el menú, y con «Pedir reembolso» podés pedir la devolución de esta reserva."});
+    return final;
+  };
+  if (!r.ids) return responder(confirmar(), 2200);
+  responder(api("pagar/", {ids: r.ids}).then(j => j.confirmada ? confirmar()
+    : [mensajeReservaCreada(), {pill: "La demo del panel no aceptó el pago (puede que la reserva ya se haya vencido). Escribí 2 para cancelarla y probá de nuevo."}])
+    .catch(() => FALLO_PANEL), 2200);
 }
 
 /* ---------- Reembolso ---------- */
 function mostrarReembolsables(prefijo = "") {
+  if (conPanel()) {
+    return api(`reembolsables/?telefono=${conexion.telefono}`).then(j => {
+      sesion.reembolsables = j.reservas.map(x => ({ids: [x.id], fecha: x.inicio.slice(0, 10),
+        horas: [Number(x.inicio.slice(11, 13))], origen: x.origen}));
+      return listaReembolsables(prefijo);
+    });
+  }
   const ahora = new Date();
   sesion.reembolsables = reservas.filter(r => r.activa && r.confirmada && deIso(r.fecha).setHours(r.horas[0]) > ahora)
     .sort((a, b) => (a.fecha + dos(a.horas[0])).localeCompare(b.fecha + dos(b.horas[0])));
+  return listaReembolsables(prefijo);
+}
+
+function listaReembolsables(prefijo) {
   if (!sesion.reembolsables.length) { sesion.estado = "ESPERANDO_OPCION_MENU"; return menu(`${prefijo}No tenés reservas hechas.\n\n`); }
   sesion.estado = "ESPERANDO_REEMBOLSO_SELECCION";
   let t = prefijo + "¿Cuál reserva querés reembolsar?\n\n";
@@ -671,7 +809,16 @@ function procesarConfirmacionReembolso(m) {
   if (m === "2") { sesion.reembolso = {}; return mostrarReembolsables(); }
   if (m !== "1") return silencio();
   const r = sesion.reembolso.reserva;
+  const rb = sesion.reembolso;
   sesion.reembolso = {};
+  if (conPanel() && r.ids) {
+    return api("reembolso/", {id: r.ids[0], motivo: rb.motivo, alias: rb.alias, senia: rb.senia ?? null}).then(j => {
+      if (j.resultado === "ERROR_YA_SOLICITADO") return mostrarReembolsables("Ya solicitaste el reembolso de esa reserva.\n\n");
+      sesion.estado = "ESPERANDO_OPCION_MENU";
+      return [menu("Tu solicitud fue enviada, el dueño se va a comunicar con vos a la brevedad.\n\n"),
+              {enlace: {texto: "El pedido le llegó al dueño en la demo del panel. ", etiqueta: "Ver reembolsos", href: `${PANEL}/ingresar/?next=${encodeURIComponent("/reembolsos/")}`}}];
+    });
+  }
   if (r.reembolsoPedido) return mostrarReembolsables("Ya solicitaste el reembolso de esa reserva.\n\n");
   r.reembolsoPedido = true;
   sesion.estado = "ESPERANDO_OPCION_MENU";
@@ -739,9 +886,28 @@ function pantallaReserva(msgError) {
   error(msgError);
 }
 
-function pantallaHorario(msgError) {
+async function pantallaHorario(msgError) {
   const {tipo, fecha} = sesion.flow;
-  const libres = horariosLibres(fecha, tipo);
+  let libres;
+  if (conPanel()) {
+    const cargando = document.createElement("p"); cargando.className = "subh"; cargando.textContent = "Buscando horarios libres…";
+    montar({id: "CARGANDO", titulo: "Elegí el horario", boton: "Continuar", atras: true, hijos: [cargando]});
+    pboton.disabled = true;
+    try {
+      const j = await api(`horarios/?fecha=${fecha}&tipo=${encodeURIComponent(tipo)}`);
+      sesion.flow.precios = {};
+      libres = [];
+      for (const x of j.horarios) {
+        const h = Number(x.hora.slice(0, 2));
+        if (h < 6) continue;
+        libres.push(h); sesion.flow.precios[h] = x.precio;
+      }
+    } catch (e) {
+      pboton.disabled = false;
+      return pantallaReserva("No se pudo consultar la demo del panel. Probá de nuevo.");
+    } finally { pboton.disabled = false; }
+    if (pantalla !== "CARGANDO") return;
+  } else libres = horariosLibres(fecha, tipo);
   sesion.flow.libres = libres;
   if (!libres.length) return pantallaReserva("No quedan horarios libres ese día. Probá con otro.");
   const sub = document.createElement("p"); sub.className = "subh"; sub.textContent = `${tipo} · ${textoDia(deIso(fecha))}`;
@@ -764,7 +930,8 @@ function pantallaHorario(msgError) {
 function pantallaConfirmar(msgError) {
   const {tipo, fecha, horas} = sesion.flow;
   const t = TIPOS.find(x => x.tipo === tipo);
-  const total = horas.reduce((s, h) => s + t.precio(h), 0);
+  const precios = sesion.flow.precios;
+  const total = horas.reduce((s, h) => s + (precios && precios[h] != null ? precios[h] : t.precio(h)), 0);
   const body = document.createElement("p"); body.className = "body";
   body.textContent = [tipo, `${textoDia(deIso(fecha))}, ${textoRango(horas)}`, `Total: ${precioPuntos(total)}`,
     `Seña: ${precioPlano(t.senia)}${horas.length > 1 ? " por hora" : ""}`].join("\n");
@@ -781,7 +948,7 @@ function pantallaConfirmar(msgError) {
   error(msgError);
 }
 
-pboton.addEventListener("click", () => {
+pboton.addEventListener("click", async () => {
   if (pantalla === "RESERVA") {
     const tipo = pbody.querySelector('input[name=tipo]:checked')?.value;
     const dia = pbody.querySelector('input[name=dia]:checked')?.value;
@@ -799,6 +966,7 @@ pboton.addEventListener("click", () => {
     return pantallaConfirmar();
   }
   if (pantalla === "CONFIRMAR" || pantalla === "CONFIRMAR_NOMBRE") {
+    if (pboton.disabled) return;
     if (sesion.estado === "ESPERANDO_PAGO" && sesion.pendiente) return error(ERROR_PAGO_PENDIENTE);
     if (pantalla === "CONFIRMAR_NOMBRE") {
       const n = (pbody.querySelector("input[name=nombre]").value || "").trim();
@@ -806,7 +974,11 @@ pboton.addEventListener("click", () => {
       nombreCliente = n.slice(0, 60);
     }
     Object.assign(sesion, {tipo: sesion.flow.tipo, fecha: sesion.flow.fecha, horasElegidas: [...sesion.flow.horas]});
-    const [res, texto] = crearReserva();
+    let res, texto;
+    pboton.disabled = true;
+    try { [res, texto] = await crearReserva(); }
+    catch (e) { return error("No se pudo hablar con la demo del panel. Probá de nuevo."); }
+    finally { pboton.disabled = false; }
     if (res === "YA_TIENE_PENDIENTE") return error(ERROR_PAGO_PENDIENTE);
     if (res === "HORARIO_OCUPADO") return error("Ese horario se acaba de ocupar. Volvé atrás y elegí otro.");
     sesion.flow = {};
@@ -816,7 +988,7 @@ pboton.addEventListener("click", () => {
   }
 });
 patras.addEventListener("click", () => {
-  if (pantalla === "HORARIO") pantallaReserva();
+  if (pantalla === "HORARIO" || pantalla === "CARGANDO") pantallaReserva();
   else if (pantalla === "CONFIRMAR" || pantalla === "CONFIRMAR_NOMBRE") pantallaHorario();
 });
 document.getElementById("pcerrar").addEventListener("click", cerrarFormulario);
@@ -866,6 +1038,7 @@ function enviarTexto(texto) {
   if (ocupado || !texto.trim()) return;
   burbuja("out", escapar(texto));
   chips.innerHTML = "";
+  if (conexion.estado === "probando") return responder(listo.then(() => procesarMensaje(texto)));
   const r = procesarMensaje(texto);
   if (r && r.pill) {
     // Los avisos del simulador no son mensajes del bot: van sin "escribiendo".
@@ -883,6 +1056,7 @@ document.getElementById("composer").addEventListener("submit", e => {
 document.getElementById("reiniciar").addEventListener("click", () => { if (!ocupado) { cerrarFormulario(); reiniciarTodo(); } });
 
 reiniciarTodo();
+listo = conectarPanel();
 </script>
 </body>
 </html>
