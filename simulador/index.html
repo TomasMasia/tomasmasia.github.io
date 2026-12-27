@@ -157,8 +157,7 @@ dialog#zoom button{position:absolute;top:8px;right:8px;width:40px;height:40px;bo
     </ol>
 
     <h2>Qué cambia respecto del real</h2>
-    <p class="note">En el bot real, el cliente manda la captura de su transferencia. El bot lee el número de operación con IA y lo verifica con 8 chequeos contra Mercado Pago antes de confirmar. Acá ese paso se simula con un comprobante de ejemplo que siempre se aprueba.</p>
-    <p class="note">Como el real, el bot no contesta lo que no entiende: cada mensaje que manda se paga. En el simulador, cuando eso pasa, aparece un aviso amarillo que te dice qué escribir.</p>
+    <p class="note">En el bot real, cada comprobante pasa por varios chequeos antes de aceptarse, y si falla uno se rechaza. Acá ese paso se simula con un comprobante de ejemplo que siempre se aprueba.</p>
 
     <div class="btns"><a class="btn" href="https://panel-demo-2cyy.onrender.com/ingresar/" target="_blank" rel="noopener">Ver la reserva en la demo del panel</a><a class="btn o" href="../#proyecto">Volver al caso de estudio</a></div>
     <p style="color:var(--soft);font-size:15px;margin-top:10px">La demo del panel tiene sus propios datos inventados: las reservas de este simulador no aparecen ahí.</p>
@@ -220,7 +219,7 @@ const TIPOS = [
 const HORA_APERTURA = 14, HORA_CIERRE = 24;
 const LARGO_MINIMO_CODIGO = 8;
 
-/* Textos copiados del bot real (bot/gestor.py y bot/flow_reserva.py). */
+/* Textos del bot. */
 const MENSAJE_RECORDATORIO_SENIA = "Recordá que únicamente por este medio se paga la seña, luego en el lugar se termina de pagar el precio completo.";
 const INSTRUCCION_NUMERO = "👉 Escribí solo el número de la opción que elegís (ej: *1*)";
 const INSTRUCCION_MULTIHORA = "*Para reservar más de una hora, elegí horarios seguidos separados por un espacio (ej: 1 2 3). Máximo 3.*";
@@ -286,7 +285,7 @@ function textoPrecioHora(t) { const [a, b] = rangoPrecio(t); return a !== b ? `d
 function descripcionTipo(t) { return `Precio total: ${textoPrecioHora(t)} la hora. Seña: ${precioPlano(t.senia)} por hora.`; }
 
 /* =====================================================================
-   Estado de la conversación (como bot/sesion.py)
+   Estado de la conversación
    ===================================================================== */
 let sesion, reservas, nombreCliente, avisoSilencioMostrado;
 
@@ -337,7 +336,7 @@ function burbuja(lado, html, extraClase = "") {
 
 function mensajeBot(respuesta) {
   if (typeof respuesta === "string") { burbuja("in", formato(respuesta)); return; }
-  // Mensaje con el botón del formulario (MensajeFlow).
+  // Mensaje con el botón del formulario.
   const e = burbuja("in", formato(respuesta.texto), "form");
   const b = document.createElement("button");
   b.type = "button"; b.className = "cta";
@@ -381,10 +380,10 @@ function actualizarChips() {
 }
 
 /* =====================================================================
-   El bot (misma lógica que bot/gestor.py)
+   El bot
    ===================================================================== */
 function silencio() {
-  // El real no contesta. Acá se avisa, si no quien prueba cree que se colgó.
+  // Aviso del simulador para que quien prueba sepa qué escribir.
   const pista = {
     ESPERANDO_OPCION_MENU: "Escribí 1 para reservar o 2 para pedir un reembolso, o tocá Reservar cancha.",
     ESPERANDO_TIPO_CANCHA: "Escribí el número del tipo de cancha, o 0 para volver.",
@@ -394,7 +393,7 @@ function silencio() {
     ESPERANDO_SENIA_REEMBOLSO: "Escribí solo un número, por ejemplo 5000.",
     ESPERANDO_CONFIRMACION_REEMBOLSO: "Escribí 1 para enviar la solicitud o 2 para cancelar.",
   }[sesion.estado] || "Escribí el número de una opción.";
-  return {pill: `El bot real no responde lo que no entiende. ${pista}`};
+  return {pill: pista};
 }
 
 function textoBienvenida() {
@@ -542,7 +541,7 @@ function procesarNombre(m) {
 function crearReserva() {
   if (reservas.some(r => r.activa && !r.confirmada)) return ["YA_TIENE_PENDIENTE", null];
   const {fecha, tipo, horasElegidas: horas} = sesion;
-  // La primera cancha del tipo libre en TODAS las horas, como crearReservaPorTipo.
+  // La primera cancha del tipo libre en todas las horas elegidas.
   const t = TIPOS.find(x => x.tipo === tipo);
   const cancha = t.canchas.find(c => horas.every(h =>
     !ocupadaDeAntes(fecha, c, h) && !reservas.some(r => r.activa && r.fecha === fecha && r.cancha === c && r.horas.includes(h))));
@@ -600,12 +599,12 @@ function procesarPago(m) {
       : "❌ Reserva cancelada correctamente.\n\n");
   }
   if (m.replace(/\D/g, "").length >= LARGO_MINIMO_CODIGO) {
-    return {pill: "El bot real verificaría ese número contra Mercado Pago. En el simulador, el pago se prueba con el botón «Enviar comprobante de ejemplo»."};
+    return {pill: "En el simulador, el pago se prueba con el botón «Enviar comprobante de ejemplo»."};
   }
   return mensajeReservaCreada();
 }
 
-/* El comprobante: se "lee" y se aprueba. En el real son los 8 chequeos. */
+/* Comprobante de ejemplo: en el simulador siempre se aprueba. */
 function enviarComprobante() {
   if (ocupado || sesion.estado !== "ESPERANDO_PAGO" || !sesion.pendiente) return;
   const r = sesion.pendiente;
@@ -663,7 +662,7 @@ function procesarConfirmacionReembolso(m) {
 }
 
 /* =====================================================================
-   Formulario de reserva (como whatsapp/flow_reserva.json)
+   Formulario de reserva
    ===================================================================== */
 const sheet = document.getElementById("sheet");
 const pbody = document.getElementById("pbody");
