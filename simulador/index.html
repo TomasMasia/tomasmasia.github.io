@@ -647,7 +647,7 @@ function mostrarReembolsables(prefijo = "") {
   sesion.reembolsables.forEach((r, i) => {
     t += `${i + 1}) ${textoDia(deIso(r.fecha))}, ${textoHora(r.horas[0])} (${r.origen === "Whatsapp" ? "Whatsapp" : "Local"})\n`;
   });
-  return t + "\n0) Cancelar y volver al menú";
+  return t + `\n${INSTRUCCION_NUMERO}\n0) Cancelar y volver al menú`;
 }
 
 function procesarReembolsoSeleccion(m) {
