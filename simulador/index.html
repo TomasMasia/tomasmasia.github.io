@@ -65,7 +65,9 @@ ol.try li::before{content:counter(p);display:grid;place-items:center;width:30px;
 .msg.img .meta{position:absolute;right:8px;bottom:7px;margin:0;color:#fff;text-shadow:0 0 3px rgba(0,0,0,.6)}
 .msg.form .ftitle{font-weight:600}
 .msg.form .fsub{color:var(--wa-meta);font-size:13px}
-.cta{display:block;width:calc(100% + 17px);margin:6px -8px -4px -9px;border:0;border-top:1px solid #e9edef;background:none;color:var(--wa-link);font:inherit;font-weight:600;padding:10px;cursor:pointer;border-radius:0 0 8px 8px;display:flex;gap:6px;align-items:center;justify-content:center}
+.ctas{clear:both;margin:8px -8px -4px -9px;white-space:normal}
+.cta{width:100%;border:0;border-top:1px solid #e9edef;background:none;color:var(--wa-link);font:inherit;font-weight:600;padding:10px;cursor:pointer;display:flex;gap:6px;align-items:center;justify-content:center}
+.cta:last-child{border-radius:0 0 8px 8px}
 .cta:hover{background:#f5f6f6}
 .cta:disabled{color:#8696a0;cursor:default;background:none}
 .cta svg{width:18px;height:18px}
@@ -151,9 +153,9 @@ dialog#zoom button{position:absolute;top:8px;right:8px;width:40px;height:40px;bo
     <h2>Qué probar</h2>
     <ol class="try">
       <li><span>Escribí <b>Hola</b>, como haría un cliente.</span></li>
-      <li><span>Tocá <b>Reservar cancha</b> para usar el formulario de WhatsApp Flows, o escribí <b>1</b> para reservar paso a paso por el chat.</span></li>
+      <li><span>Tocá <b>Reservar cancha</b> y elegí el día y el horario en el formulario de WhatsApp Flows.</span></li>
       <li><span>Cuando el bot te pase los datos para pagar, tocá <b>Enviar comprobante de ejemplo</b>.</span></li>
-      <li><span>Con una reserva hecha, escribí <b>2</b> en el menú para pedir un reembolso.</span></li>
+      <li><span>Con una reserva hecha, tocá <b>Pedir reembolso</b>.</span></li>
     </ol>
 
     <h2>Qué cambia respecto del real</h2>
@@ -223,7 +225,7 @@ const LARGO_MINIMO_CODIGO = 8;
 const MENSAJE_RECORDATORIO_SENIA = "Recordá que únicamente por este medio se paga la seña, luego en el lugar se termina de pagar el precio completo.";
 const INSTRUCCION_NUMERO = "👉 Escribí solo el número de la opción que elegís (ej: *1*)";
 const INSTRUCCION_MULTIHORA = "*Para reservar más de una hora, elegí horarios seguidos separados por un espacio (ej: 1 2 3). Máximo 3.*";
-const TEXTO_MENU_FLOW = "Tocá *Reservar cancha* para elegir el día y el horario.\n\nSi el botón no te abre, escribí *1* y te voy guiando por acá.\nPara solicitar un reembolso, escribí *2*.";
+const TEXTO_MENU = "¿Qué querés hacer? Tocá una de las opciones de abajo 👇";
 const TEXTO_PAGO_CONFIRMADO = "Muchas gracias por tu reserva, nos vemos.";
 const AVISO_SENIA = "La seña se paga por transferencia y el resto en la cancha. Al confirmar te mandamos por el chat los datos para transferir.";
 const ERROR_PAGO_PENDIENTE = "Tenés una reserva esperando el pago. Mandá el comprobante en el chat, o escribí 2 para cancelarla.";
@@ -336,13 +338,30 @@ function burbuja(lado, html, extraClase = "") {
 
 function mensajeBot(respuesta) {
   if (typeof respuesta === "string") { burbuja("in", formato(respuesta)); return; }
-  // Mensaje con el botón del formulario.
+  // Menú: botón del formulario y botón de reembolso.
   const e = burbuja("in", formato(respuesta.texto), "form");
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "cta";
-  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Reservar cancha';
-  b.addEventListener("click", abrirFormulario);
-  e.querySelector(".meta").before(b);
+  const caja = document.createElement("div"); caja.className = "ctas";
+  const boton = (icono, texto, accion) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "cta";
+    b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icono}</svg>${texto}`;
+    b.addEventListener("click", accion);
+    caja.append(b);
+  };
+  boton('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>', "Reservar cancha", abrirFormulario);
+  boton('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', "Pedir reembolso", pedirReembolso);
+  e.append(caja);
+}
+
+/* Botón "Pedir reembolso" del menú (vale aunque sea de un mensaje viejo). */
+function pedirReembolso() {
+  if (ocupado) return;
+  burbuja("out", "Pedir reembolso");
+  chips.innerHTML = "";
+  if (sesion.estado === "ESPERANDO_PAGO" && sesion.pendiente) return responder(mensajeReservaCreada());
+  sesion.saludado = true;
+  sesion.reembolso = {};
+  responder(mostrarReembolsables());
 }
 
 let ocupado = false;
@@ -385,7 +404,7 @@ function actualizarChips() {
 function silencio() {
   // Aviso del simulador para que quien prueba sepa qué escribir.
   const pista = {
-    ESPERANDO_OPCION_MENU: "Escribí 1 para reservar o 2 para pedir un reembolso, o tocá Reservar cancha.",
+    ESPERANDO_OPCION_MENU: "Tocá Reservar cancha o Pedir reembolso, en el último mensaje del bot.",
     ESPERANDO_TIPO_CANCHA: "Escribí el número del tipo de cancha, o 0 para volver.",
     ESPERANDO_DIA: "Escribí el número del día, o 0 para volver.",
     ESPERANDO_HORARIO: "Escribí el número de un horario, o varios seguidos separados por un espacio (ej: 2 3). 0 vuelve.",
@@ -406,7 +425,7 @@ function textoBienvenida() {
   return t;
 }
 
-function menu(prefijo = "") { return {texto: prefijo + TEXTO_MENU_FLOW}; }
+function menu(prefijo = "") { return {texto: prefijo + TEXTO_MENU}; }
 
 function procesarMensaje(texto) {
   const m = texto.trim();
@@ -414,8 +433,6 @@ function procesarMensaje(texto) {
     case "INICIO": return procesarInicio();
     case "RESERVA_FINALIZADA": sesion.estado = "ESPERANDO_OPCION_MENU"; return menu();
     case "ESPERANDO_OPCION_MENU":
-      if (m === "1") return mostrarTiposCancha();
-      if (m === "2") return mostrarReembolsables();
       return silencio();
     case "ESPERANDO_TIPO_CANCHA": return procesarTipo(m);
     case "ESPERANDO_DIA": return procesarDia(m);
@@ -616,7 +633,7 @@ function enviarComprobante() {
   sesion.pendiente = null;
   sesion.estado = "RESERVA_FINALIZADA";
   responder([`${TEXTO_PAGO_CONFIRMADO}\n\n🏟 Cancha: *${r.cancha}*`,
-             {pill: "Listo. Ahora podés escribir 2 en el menú para pedir el reembolso de esta reserva."}], 2200);
+             {pill: "Listo. Si escribís cualquier cosa vuelve el menú, y con «Pedir reembolso» podés pedir la devolución de esta reserva."}], 2200);
 }
 
 /* ---------- Reembolso ---------- */
